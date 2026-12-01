@@ -3,10 +3,17 @@ from itertools import permutations
 
 import streamlit as st
 
-st.set_page_config(page_title="Ocupação de Contêiner", page_icon="📦")
+st.set_page_config(
+    page_title="Ocupação de Contêiner",
+    page_icon="📦",
+    layout="centered",
+)
 
+# ------------------------------------------------------------------
+# DADOS FIXOS
 # Medidas internas aproximadas (em cm) e carga máxima aproximada (em kg).
 # São valores típicos de mercado. Confirme sempre com o armador.
+# ------------------------------------------------------------------
 CONTEINERES = {
     "20 pés": {
         "comprimento": 589.8,
@@ -28,7 +35,150 @@ CONTEINERES = {
     },
 }
 
+# ------------------------------------------------------------------
+# VISUAL (cores, fontes, botões, cartões)
+# Azul-marinho como cor principal, cantos arredondados, alvos de toque
+# grandes e cores que funcionam no modo claro e no escuro.
+# ------------------------------------------------------------------
+ESTILO = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
+.stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp li {
+    font-family: 'Inter', 'Source Sans 3', sans-serif;
+}
+
+.block-container, [data-testid="stMainBlockContainer"] {
+    padding-top: 1.2rem;
+    padding-bottom: 6rem;
+}
+
+.stApp h1 {
+    font-size: 1.7rem !important;
+    font-weight: 800 !important;
+    line-height: 1.2 !important;
+    letter-spacing: -0.02em;
+    padding: 0.2rem 0 0.3rem 0 !important;
+}
+
+.stApp h2, .stApp h3 {
+    font-size: 1.1rem !important;
+    font-weight: 700 !important;
+    padding-top: 0.6rem !important;
+}
+
+.app-sub {
+    opacity: 0.75;
+    font-size: 0.95rem;
+    margin-bottom: 1rem;
+}
+
+[data-testid="stForm"] {
+    border-radius: 16px;
+    border: 1px solid rgba(128, 128, 128, 0.3);
+    padding: 1rem;
+}
+
+/* Medidas lado a lado, mesmo no celular */
+[data-testid="stHorizontalBlock"] {
+    flex-wrap: nowrap !important;
+    gap: 0.5rem !important;
+}
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+[data-testid="stHorizontalBlock"] > [data-testid="column"] {
+    min-width: 0 !important;
+    flex: 1 1 0 !important;
+    width: auto !important;
+}
+
+[data-testid="stNumberInput"] input {
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+[data-testid="stNumberInputStepUp"],
+[data-testid="stNumberInputStepDown"] {
+    display: none;
+}
+
+/* Botão principal grande, largura total */
+[data-testid="stFormSubmitButton"] {
+    width: 100%;
+}
+button[kind="primary"],
+button[kind="primaryFormSubmit"],
+[data-testid^="stBaseButton-primary"] {
+    width: 100%;
+    min-height: 3.2rem;
+    background-color: #0F4C81;
+    color: #FFFFFF;
+    border: none;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 1.05rem;
+}
+button[kind="primary"]:hover,
+button[kind="primaryFormSubmit"]:hover,
+[data-testid^="stBaseButton-primary"]:hover {
+    background-color: #0C3D68;
+    color: #FFFFFF;
+    border: none;
+}
+
+/* Etiquetas com o resumo da carga */
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.5rem 0 1rem 0;
+}
+.chip {
+    background: rgba(15, 76, 129, 0.10);
+    border: 1px solid rgba(15, 76, 129, 0.30);
+    border-radius: 999px;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+/* Cartão de destaque com a melhor opção */
+.hero {
+    background: #0F4C81;
+    color: #FFFFFF;
+    border-radius: 16px;
+    padding: 1rem 1.1rem;
+    margin: 0.5rem 0 1rem 0;
+}
+.hero small {
+    display: block;
+    opacity: 0.85;
+    font-weight: 500;
+    font-size: 0.85rem;
+}
+.hero .big {
+    font-size: 1.7rem;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0.15rem 0;
+}
+
+.num {
+    font-size: 1.7rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+.num span {
+    font-size: 0.9rem;
+    font-weight: 500;
+    opacity: 0.7;
+}
+</style>
+"""
+st.markdown(ESTILO, unsafe_allow_html=True)
+
+
+# ------------------------------------------------------------------
+# FUNÇÕES DE CÁLCULO
+# ------------------------------------------------------------------
 def br(valor, casas=0):
     """Formata número no padrão brasileiro (1.234,56)."""
     texto = f"{valor:,.{casas}f}"
@@ -52,82 +202,135 @@ def caixas_por_espaco(cont, x, y, z, pode_virar):
     return melhor
 
 
-st.title("📦 Ocupação de Contêiner")
-st.caption(
-    "Estimativa de quantas caixas cabem em contêiner de 20 pés, "
-    "40 pés e 40 pés High Cube."
-)
+def calcular_opcoes(comp, larg, alt, peso, qtd, pode_virar):
+    """Calcula o resultado para cada tipo de contêiner."""
+    volume_total = comp * larg * alt / 1_000_000 * qtd
+    peso_total = peso * qtd
+    resultados = []
+    for nome, cont in CONTEINERES.items():
+        por_espaco = caixas_por_espaco(cont, comp, larg, alt, pode_virar)
+        por_peso = math.floor(cont["peso_max"] / peso)
+        cabem = min(por_espaco, por_peso)
 
-c1, c2, c3 = st.columns(3)
-comp = c1.number_input("Comprimento (cm)", min_value=1.0, value=50.0, step=1.0)
-larg = c2.number_input("Largura (cm)", min_value=1.0, value=40.0, step=1.0)
-alt = c3.number_input("Altura (cm)", min_value=1.0, value=30.0, step=1.0)
-peso = st.number_input("Peso de cada caixa (kg)", min_value=0.1, value=10.0, step=0.5)
-qtd = st.number_input("Quantidade de caixas", min_value=1, value=500, step=1)
-pode_virar = st.checkbox(
-    "Posso deitar ou virar a caixa em qualquer posição", value=False
-)
+        if cabem == 0:
+            if por_espaco == 0:
+                motivo = "a caixa não cabe pelas medidas"
+            else:
+                motivo = "a caixa é mais pesada que a carga máxima"
+            resultados.append({"nome": nome, "ok": False, "motivo": motivo})
+            continue
 
-volume_caixa = comp * larg * alt / 1_000_000  # em m³
-volume_total = volume_caixa * qtd
-peso_total = peso * qtd
-
-st.subheader("Resumo da carga")
-m1, m2 = st.columns(2)
-m1.metric("Volume total", f"{br(volume_total, 2)} m³")
-m2.metric("Peso total", f"{br(peso_total)} kg")
-
-linhas = []
-opcoes = []
-for nome, cont in CONTEINERES.items():
-    por_espaco = caixas_por_espaco(cont, comp, larg, alt, pode_virar)
-    por_peso = math.floor(cont["peso_max"] / peso)
-    cabem = min(por_espaco, por_peso)
-
-    if cabem == 0:
-        motivo = "Não cabe (medidas)" if por_espaco == 0 else "Não cabe (peso)"
-        linhas.append(
+        necessarios = math.ceil(qtd / cabem)
+        vol_cont = cont["comprimento"] * cont["largura"] * cont["altura"] / 1_000_000
+        resultados.append(
             {
-                "Contêiner": nome,
-                "Cabem por contêiner": 0,
-                "Limite": motivo,
-                "Contêineres necessários": "-",
-                "Uso do volume": "-",
-                "Uso do peso": "-",
+                "nome": nome,
+                "ok": True,
+                "cabem": cabem,
+                "limite": "espaço" if por_espaco <= por_peso else "peso",
+                "necessarios": necessarios,
+                "vol_cont": vol_cont,
+                "uso_vol": volume_total / (necessarios * vol_cont),
+                "uso_peso": peso_total / (necessarios * cont["peso_max"]),
             }
         )
-        continue
+    return resultados, volume_total, peso_total
 
-    limite = "Espaço" if por_espaco <= por_peso else "Peso"
-    necessarios = math.ceil(qtd / cabem)
-    vol_cont = cont["comprimento"] * cont["largura"] * cont["altura"] / 1_000_000
-    uso_vol = volume_total / (necessarios * vol_cont) * 100
-    uso_peso = peso_total / (necessarios * cont["peso_max"]) * 100
 
-    linhas.append(
-        {
-            "Contêiner": nome,
-            "Cabem por contêiner": cabem,
-            "Limite": limite,
-            "Contêineres necessários": necessarios,
-            "Uso do volume": f"{uso_vol:.0f}%",
-            "Uso do peso": f"{uso_peso:.0f}%",
-        }
-    )
-    opcoes.append((necessarios, vol_cont, nome))
-
-st.subheader("Resultado por contêiner")
-st.dataframe(linhas, hide_index=True)
-st.caption(
-    "Uso do volume = volume das caixas dividido pelo volume interno do(s) "
-    "contêiner(es). Fica abaixo de 100% porque sempre sobra espaço entre as caixas."
+# ===== TELA =====
+st.title("📦 Ocupação de Contêiner")
+st.markdown(
+    '<div class="app-sub">Descubra quantos contêineres a sua carga precisa. '
+    "Os valores abaixo são um exemplo: troque pelos da sua carga e toque em "
+    "Calcular.</div>",
+    unsafe_allow_html=True,
 )
 
-if opcoes:
-    melhor = min(opcoes)
-    st.success(f"Menor número de contêineres: {melhor[0]} × {melhor[2]}.")
+with st.form("calculadora"):
+    st.markdown("**Medidas de cada caixa (em cm)**")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        comp = st.number_input("Comp.", min_value=1.0, value=50.0, step=1.0)
+    with c2:
+        larg = st.number_input("Larg.", min_value=1.0, value=40.0, step=1.0)
+    with c3:
+        alt = st.number_input("Alt.", min_value=1.0, value=30.0, step=1.0)
+
+    st.markdown("**Peso e quantidade**")
+    p1, p2 = st.columns(2)
+    with p1:
+        peso = st.number_input("Peso por caixa (kg)", min_value=0.1, value=10.0, step=0.5)
+    with p2:
+        qtd = st.number_input("Quantas caixas", min_value=1, value=500, step=1)
+
+    pode_virar = st.checkbox(
+        "Posso deitar ou virar a caixa",
+        value=False,
+        help="Marque só se a carga aguenta ficar deitada. "
+        "Caixas com a indicação 'este lado para cima' não podem ser viradas.",
+    )
+    st.form_submit_button("Calcular ocupação", type="primary")
+
+resultados, volume_total, peso_total = calcular_opcoes(
+    comp, larg, alt, peso, qtd, pode_virar
+)
+
+# Etiquetas com o resumo da carga
+st.markdown(
+    '<div class="chips">'
+    f'<span class="chip">{br(qtd)} caixas</span>'
+    f'<span class="chip">{br(volume_total, 2)} m³</span>'
+    f'<span class="chip">{br(peso_total)} kg</span>'
+    "</div>",
+    unsafe_allow_html=True,
+)
+
+# Cartão de destaque
+validos = [r for r in resultados if r["ok"]]
+melhor = None
+if validos:
+    melhor = min(validos, key=lambda r: (r["necessarios"], r["vol_cont"]))
+    st.markdown(
+        '<div class="hero">'
+        "<small>Melhor opção (menos contêineres)</small>"
+        f'<div class="big">{melhor["necessarios"]} × {melhor["nome"]}</div>'
+        f"<small>Ocupa {melhor['uso_vol'] * 100:.0f}% do volume e "
+        f"{melhor['uso_peso'] * 100:.0f}% da carga máxima</small>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
 else:
-    st.error("Essa caixa não cabe em nenhum dos contêineres. Confira as medidas e o peso.")
+    st.error(
+        "Essa caixa não serve em nenhum dos contêineres. "
+        "Confira as medidas e o peso."
+    )
+
+# Um cartão por tipo de contêiner
+st.subheader("Resultado por contêiner")
+for r in resultados:
+    with st.container(border=True):
+        if not r["ok"]:
+            st.markdown(f"**{r['nome']}**")
+            st.write(f"Não serve: {r['motivo']}.")
+            continue
+        selo = "  ✅ Menos contêineres" if r is melhor else ""
+        st.markdown(f"**{r['nome']}**{selo}")
+        st.markdown(
+            f'<div class="num">{br(r["cabem"])} <span>caixas por contêiner</span></div>',
+            unsafe_allow_html=True,
+        )
+        st.write(
+            f"Contêineres necessários: **{r['necessarios']}** · "
+            f"Limite: **{r['limite']}**"
+        )
+        st.progress(
+            min(r["uso_vol"], 1.0),
+            text=f"Volume: {r['uso_vol'] * 100:.0f}% ocupado",
+        )
+        st.progress(
+            min(r["uso_peso"], 1.0),
+            text=f"Peso: {r['uso_peso'] * 100:.0f}% da carga máxima",
+        )
 
 if volume_total < 15:
     st.info(
@@ -135,9 +338,38 @@ if volume_total < 15:
         "(carga fracionada). É uma regra prática, confirme com cotações reais."
     )
 
-st.divider()
-st.caption(
-    "Estimativa por camadas, sem paletes e sem folgas de amarração. "
-    "Medidas e cargas máximas são valores típicos e variam conforme o armador. "
-    "Não substitui um plano de carga."
-  )
+# Resumo pronto para copiar e colar
+linhas_txt = [
+    f"Carga: {br(qtd)} caixas de {br(comp, 1)} x {br(larg, 1)} x {br(alt, 1)} cm, "
+    f"{br(peso, 1)} kg cada",
+    f"Volume total: {br(volume_total, 2)} m³ | Peso total: {br(peso_total)} kg",
+]
+for r in resultados:
+    if r["ok"]:
+        linhas_txt.append(
+            f"{r['nome']}: {r['necessarios']} contêiner(es), "
+            f"{br(r['cabem'])} caixas por contêiner"
+        )
+    else:
+        linhas_txt.append(f"{r['nome']}: não serve")
+if melhor:
+    linhas_txt.append(f"Menos contêineres: {melhor['necessarios']} x {melhor['nome']}")
+linhas_txt.append("Estimativa por camadas. Confirme com o armador.")
+
+with st.expander("Resumo para enviar (WhatsApp ou e-mail)"):
+    st.code("\n".join(linhas_txt), language=None)
+
+with st.expander("Medidas usadas e premissas"):
+    for nome, cont in CONTEINERES.items():
+        st.markdown(
+            f"- **{nome}**: {br(cont['comprimento'], 1)} × {br(cont['largura'], 1)} "
+            f"× {br(cont['altura'], 1)} cm (internos), carga máxima de "
+            f"{br(cont['peso_max'])} kg"
+        )
+    st.write(
+        "A conta enche o contêiner em camadas, sem paletes e sem folga de "
+        "amarração. Medidas e cargas máximas são valores típicos e variam "
+        "conforme o armador."
+    )
+
+st.caption("Estimativa de apoio. Não substitui um plano de carga.")
