@@ -49,12 +49,12 @@ ESTILO = """
 }
 
 .block-container, [data-testid="stMainBlockContainer"] {
-    padding-top: 1.2rem;
+    padding-top: 5rem;
     padding-bottom: 6rem;
 }
 
 .stApp h1 {
-    font-size: 1.7rem !important;
+    font-size: 1.45rem !important;
     font-weight: 800 !important;
     line-height: 1.2 !important;
     letter-spacing: -0.02em;
@@ -185,6 +185,32 @@ def br(valor, casas=0):
     return texto.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def num(valor):
+    """Número sem casas inúteis (50 em vez de 50,00)."""
+    return br(valor, 2).rstrip("0").rstrip(",")
+
+
+def plural(n, singular, plural_):
+    return singular if n == 1 else plural_
+
+
+def botao_calcular():
+    """Botão principal. Tenta largura total e cai para o padrão se a versão não aceitar."""
+    for extra in ({"width": "stretch"}, {"use_container_width": True}, {}):
+        try:
+            return st.form_submit_button("Calcular ocupação", type="primary", **extra)
+        except TypeError:
+            continue
+
+
+def mostrar_codigo(texto):
+    """Mostra o resumo com quebra de linha, se a versão permitir."""
+    try:
+        st.code(texto, language=None, wrap_lines=True)
+    except TypeError:
+        st.code(texto, language=None)
+
+
 def caixas_por_espaco(cont, x, y, z, pode_virar):
     """Quantas caixas cabem pelo espaço, testando as posições possíveis."""
     if pode_virar:
@@ -269,7 +295,7 @@ with st.form("calculadora"):
         help="Marque só se a carga aguenta ficar deitada. "
         "Caixas com a indicação 'este lado para cima' não podem ser viradas.",
     )
-    st.form_submit_button("Calcular ocupação", type="primary")
+    botao_calcular()
 
 resultados, volume_total, peso_total = calcular_opcoes(
     comp, larg, alt, peso, qtd, pode_virar
@@ -278,7 +304,7 @@ resultados, volume_total, peso_total = calcular_opcoes(
 # Etiquetas com o resumo da carga
 st.markdown(
     '<div class="chips">'
-    f'<span class="chip">{br(qtd)} caixas</span>'
+    f'<span class="chip">{br(qtd)} {plural(qtd, "caixa", "caixas")}</span>'
     f'<span class="chip">{br(volume_total, 2)} m³</span>'
     f'<span class="chip">{br(peso_total)} kg</span>'
     "</div>",
@@ -292,7 +318,7 @@ if validos:
     melhor = min(validos, key=lambda r: (r["necessarios"], r["vol_cont"]))
     st.markdown(
         '<div class="hero">'
-        "<small>Melhor opção (menos contêineres)</small>"
+        "<small>Melhor opção: menos contêineres (se empatar, o menor)</small>"
         f'<div class="big">{melhor["necessarios"]} × {melhor["nome"]}</div>'
         f"<small>Ocupa {melhor['uso_vol'] * 100:.0f}% do volume e "
         f"{melhor['uso_peso'] * 100:.0f}% da carga máxima</small>"
@@ -313,16 +339,19 @@ for r in resultados:
             st.markdown(f"**{r['nome']}**")
             st.write(f"Não serve: {r['motivo']}.")
             continue
-        selo = "  ✅ Menos contêineres" if r is melhor else ""
+        selo = "  ✅ Melhor opção" if r is melhor else ""
         st.markdown(f"**{r['nome']}**{selo}")
         st.markdown(
-            f'<div class="num">{br(r["cabem"])} <span>caixas por contêiner</span></div>',
+            f'<div class="num">{br(r["cabem"])} '
+            f'<span>{plural(r["cabem"], "caixa", "caixas")} por contêiner</span></div>',
             unsafe_allow_html=True,
         )
-        st.write(
-            f"Contêineres necessários: **{r['necessarios']}** · "
-            f"Limite: **{r['limite']}**"
+        n = r["necessarios"]
+        st.markdown(
+            f"**{n} {plural(n, 'contêiner', 'contêineres')}** "
+            f"{plural(n, 'necessário', 'necessários')}"
         )
+        st.caption(f"O que limita a carga: {r['limite']}")
         st.progress(
             min(r["uso_vol"], 1.0),
             text=f"Volume: {r['uso_vol'] * 100:.0f}% ocupado",
@@ -340,24 +369,26 @@ if volume_total < 15:
 
 # Resumo pronto para copiar e colar
 linhas_txt = [
-    f"Carga: {br(qtd)} caixas de {br(comp, 1)} x {br(larg, 1)} x {br(alt, 1)} cm, "
-    f"{br(peso, 1)} kg cada",
+    f"Carga: {br(qtd)} {plural(qtd, 'caixa', 'caixas')} de "
+    f"{num(comp)} x {num(larg)} x {num(alt)} cm, "
+    f"{num(peso)} kg cada",
     f"Volume total: {br(volume_total, 2)} m³ | Peso total: {br(peso_total)} kg",
 ]
 for r in resultados:
     if r["ok"]:
+        n = r["necessarios"]
         linhas_txt.append(
-            f"{r['nome']}: {r['necessarios']} contêiner(es), "
-            f"{br(r['cabem'])} caixas por contêiner"
+            f"{r['nome']}: {n} {plural(n, 'contêiner', 'contêineres')} "
+            f"({br(r['cabem'])} caixas por contêiner)"
         )
     else:
         linhas_txt.append(f"{r['nome']}: não serve")
 if melhor:
-    linhas_txt.append(f"Menos contêineres: {melhor['necessarios']} x {melhor['nome']}")
+    linhas_txt.append(f"Melhor opção: {melhor['necessarios']} x {melhor['nome']}")
 linhas_txt.append("Estimativa por camadas. Confirme com o armador.")
 
 with st.expander("Resumo para enviar (WhatsApp ou e-mail)"):
-    st.code("\n".join(linhas_txt), language=None)
+    mostrar_codigo("\n".join(linhas_txt))
 
 with st.expander("Medidas usadas e premissas"):
     for nome, cont in CONTEINERES.items():
