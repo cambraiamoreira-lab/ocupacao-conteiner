@@ -321,7 +321,8 @@ if validos:
         "<small>Melhor opção: menos contêineres (se empatar, o menor)</small>"
         f'<div class="big">{melhor["necessarios"]} × {melhor["nome"]}</div>'
         f"<small>Ocupa {melhor['uso_vol'] * 100:.0f}% do volume e "
-        f"{melhor['uso_peso'] * 100:.0f}% da carga máxima</small>"
+        f"{melhor['uso_peso'] * 100:.0f}% da carga máxima"
+        f"{' (média)' if melhor['necessarios'] > 1 else ''}</small>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -352,13 +353,14 @@ for r in resultados:
             f"{plural(n, 'necessário', 'necessários')}"
         )
         st.caption(f"O que limita a carga: {r['limite']}")
+        media = " (média)" if n > 1 else ""
         st.progress(
             min(r["uso_vol"], 1.0),
-            text=f"Volume: {r['uso_vol'] * 100:.0f}% ocupado",
+            text=f"Volume: {r['uso_vol'] * 100:.0f}% ocupado{media}",
         )
         st.progress(
             min(r["uso_peso"], 1.0),
-            text=f"Peso: {r['uso_peso'] * 100:.0f}% da carga máxima",
+            text=f"Peso: {r['uso_peso'] * 100:.0f}% da carga máxima{media}",
         )
 
 if volume_total < 15:
@@ -369,6 +371,7 @@ if volume_total < 15:
 
 # Resumo pronto para copiar e colar
 linhas_txt = [
+    "Ocupação de contêiner (estimativa)",
     f"Carga: {br(qtd)} {plural(qtd, 'caixa', 'caixas')} de "
     f"{num(comp)} x {num(larg)} x {num(alt)} cm, "
     f"{num(peso)} kg cada",
@@ -400,7 +403,8 @@ with st.expander("Medidas usadas e premissas"):
     st.write(
         "A conta enche o contêiner em camadas, sem paletes e sem folga de "
         "amarração. Medidas e cargas máximas são valores típicos e variam "
-        "conforme o armador."
+        "conforme o armador. Quando são necessários vários contêineres, as "
+        "barras mostram a média entre eles."
     )
 
 st.caption("Estimativa de apoio. Não substitui um plano de carga.")
